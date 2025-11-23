@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <title>2024 Global GDP - High Precision Model</title>
+    <style>
+        body { margin: 0; padding: 0; background: #020202; overflow: hidden; font-family: 'Segoe UI', sans-serif; }
+        
+        #tooltip {
+            position: absolute;
+            background: rgba(16, 20, 24, 0.9);
+            border: 1px solid #00f2ff;
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: 6px;
+            pointer-events: none;
+            display: none;
+            box-shadow: 0 0 15px rgba(0, 242, 255, 0.2);
+            backdrop-filter: blur(8px);
+            z-index: 10;
+            transform: translate(15px, 15px); /* 避免鼠标遮挡 */
+        }
+
+        .flag-tag {
+            font-size: 10px;
+            color: #00f2ff;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+        }
+
+        .title-overlay {
+            position: absolute;
+            top: 30px; left: 30px;
+            pointer-events: none;
+            z-index: 5;
+        }
+        h1 {
+            margin: 0; color: white; font-weight: 300; letter-spacing: 3px;
+            font-size: 26px;
+            text-shadow: 0 0 10px rgba(0, 242, 255, 0.5);
+        }
+        .subtitle { color: #8899aa; font-size: 13px; margin-top: 6px; }
+
+        /* 加载提示 */
+        #loader {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            color: #00f2ff; font-family: monospace; animation: blink 1s infinite;
+            pointer-events: none; z-index: 100;
+        }
+        @keyframes blink { 50% { opacity: 0.5; } }
+    </style>
+    <!-- 引入 3D 引擎 -->
+    <script src="https://unpkg.com/d3"></script>
+    <script src="https://unpkg.com/three"></script>
+    <script src="https://unpkg.com/globe.gl"></script>
+</head>
+<body>
+    <div id="loader">LOADING HIGH-RES GEO DATA...</div>
+    
+    <div class="title-overlay">
+        <h1>GLOBAL ECONOMY 2024</h1>
+        <div class="subtitle">High-Fidelity Tectonic Model</div>
+    </div>
+
+    <div id="tooltip"></div>
+    <div id="globeViz"></div>
+
+    <script>
+        // 2024 GDP 数据 (添加了更多细节)
+        const gdpData = {
+            "USA": 27966, "CHN": 18560, "DEU": 4700, "JPN": 4290, "IND": 4110,
+            "GBR": 3590, "FRA": 3180, "BRA": 2330, "ITA": 2300, "CAN": 2240,
+            "RUS": 2060, "MEX": 1990, "AUS": 1790, "KOR": 1760, "ESP": 1650,
+            "IDN": 1540, "TUR": 1340, "NLD": 1160, "SAU": 1110, "CHE": 938,
+            "POL": 860, "TWN": 806, "BEL": 660, "SWE": 620, "ARG": 621,
+            "IRL": 590, "THA": 576, "AUT": 540, "ISR": 564, 
+            "SGP": 525, // 新加坡数据
+            "HKG": 406, // 香港
+            "MYS": 465, "PHL": 471, "VNM": 469, "NGA": 252, "ZAF": 380,
+            "EGY": 368, "NOR": 526, "DNK": 420, "ARE": 536, "BGD": 455
+        };
+
+        // 颜色生成器 (使用 Magma 配色，更具科技感)
+        const colorScale = d3.scaleSequential(d3.interpolateMagma)
+            .domain([0, Math.log(35000)]); // 对数映射
+
+        // 初始化地球
+        const world = Globe()
+            (document.getElementById('globeViz'))
+            .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-dark.jpg')
+            .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+            .lineHoverPrecision(0)
+            .polygonsData([])
+            
+            // 核心：板块高度逻辑
+            .polygonAltitude(d => d === hoverD ? 0.15 : 0.008) // 悬停时升得更高(0.15)
+            
+            // 核心：颜色逻辑
+            .polygonCapColor(d => {
+                if (d === hoverD) return '#00f2ff'; // 悬停高亮色：赛博青
+                const val = gdpData[d.properties.ISO_A3];
+                if (!val) return '#151520'; // 无数据区域：深灰蓝
+                return colorScale(Math.log(val)); // 有数据：热力图颜色
+            })
+            
+            .polygonSideColor(() => 'rgba(100, 200, 255, 0.05)') // 侧边微光
+            .polygonStrokeColor(() => '#000000') // 板块缝隙为黑色，增强分割感
+            
+            // 交互事件
+            .onPolygonHover(d => {
+                hoverD = d;
+                world.polygonAltitude(world.polygonAltitude()); // 触发重绘
+                world.polygonCapColor(world.polygonCapColor()); // 触发重绘
+                
+                const tooltip = document.getElementById('tooltip');
+                if (d) {
+                    const val = gdpData[d.properties.ISO_A3];
+                    tooltip.style.display = 'block';
+                    tooltip.innerHTML = `
+                        <div class="flag-tag">${d.properties.ISO_A3}</div>
+                        <div style="font-size:18px; font-weight:700; margin-bottom:4px;">
+                            ${d.properties.NAME || d.properties.ADMIN}
+                        </div>
+                        <div style="color:${val ? '#00f2ff' : '#666'}; font-size:15px;">
+                            ${val ? '$' + val.toLocaleString() + ' Billion' : 'No Data'}
+                        </div>
+                    `;
+                } else {
+                    tooltip.style.display = 'none';
+                }
+            })
+            .polygonsTransitionDuration(200);
+
+        let hoverD = null;
+
+        // 关键修改：使用 50m 精度地图 (ne_50m_admin_0_countries)
+        // 这种精度包含 Singapore, Bahrain, Malta 等小国
+        fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson')
+            .then(res => res.json())
+            .then(data => {
+                // 隐藏 loader
+                document.getElementById('loader').style.display = 'none';
+                
+                // 过滤掉南极洲 (ISO_A3: ATA) 使得地球更专注于人类居住区
+                const features = data.features.filter(d => d.properties.ISO_A3 !== 'ATA');
+                world.polygonsData(features);
+
+                // 自动定位到亚洲视角，方便您查看新加坡
+                world.pointOfView({ lat: 10, lng: 100, altitude: 2.0 }, 1000);
+            });
+
+        // Tooltip跟随
+        window.addEventListener('mousemove', (e) => {
+            const tooltip = document.getElementById('tooltip');
+            if (tooltip.style.display === 'block') {
+                tooltip.style.left = e.clientX + 'px';
+                tooltip.style.top = e.clientY + 'px';
+            }
+        });
+
+        // 自动旋转
+        world.controls().autoRotate = true;
+        world.controls().autoRotateSpeed = 0.5;
+
+        // 响应式调整
+        window.addEventListener('resize', () => {
+            world.width(window.innerWidth);
+            world.height(window.innerHeight);
+        });
+    </script>
+</body>
+</html>
